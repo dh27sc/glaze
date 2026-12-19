@@ -31,13 +31,13 @@ import java.io.File
 
 sealed class BuildState {
     data class Running(val done: Int, val total: Int) : BuildState()
-    data class Done(val file: File, val icons: Int) : BuildState()
+    data class Done(val file: File, val icons: Int, val settingsIcons: Int) : BuildState()
     data class Failed(val message: String) : BuildState()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BuildSheet(state: BuildState, themeName: String, onDismiss: () -> Unit) {
+fun BuildSheet(state: BuildState, themeName: String, extraParts: List<String>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val p = P
     val running = state is BuildState.Running
@@ -67,15 +67,21 @@ fun BuildSheet(state: BuildState, themeName: String, onDismiss: () -> Unit) {
                 is BuildState.Done -> {
                     Text("Exported to Themes", style = T.Title)
                     Spacer(Modifier.height(4.dp))
-                    Text("Honor/Themes/${state.file.name} · ${state.icons} icons", style = T.Footnote, color = p.text2)
+                    val extras = extraParts.filter { it != "Icons" }
+                    Text("Honor/Themes/${state.file.name} · ${state.icons} icons" + (if (state.settingsIcons > 0) " · Settings icons" else ""), style = T.Footnote, color = p.text2)
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "In Themes, open Downloads, then the Icons tab, and apply it from there. Applying only the icons leaves your wallpaper, lock screen and always-on display as they are.",
+                        if (extras.isEmpty())
+                            "In Themes, open Downloads, then the Icons tab, and apply it from there. Applying only the icons leaves your wallpaper, lock screen and always-on display as they are."
+                        else
+                            "This theme also carries ${extras.joinToString(", ").lowercase()}. In Themes, open Downloads › Themes, then the theme: Apply takes everything, Customise lets you tick parts. Applying the whole theme also replaces the lock screen and always-on display with Honor's defaults.",
                         style = T.Callout, color = p.text2,
                     )
                     Spacer(Modifier.height(22.dp))
                     Row {
-                        PrimaryButton("Open Themes", onClick = { Honor.themesIconsIntent(context)?.let(context::startActivity) })
+                        PrimaryButton("Open Themes", onClick = {
+                            (if (extras.isEmpty()) Honor.themesIconsIntent(context) else Honor.themesTabIntent(context))?.let(context::startActivity)
+                        })
                         Spacer(Modifier.width(10.dp))
                         SecondaryButton("Later", onClick = onDismiss)
                     }

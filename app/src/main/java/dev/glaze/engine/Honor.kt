@@ -23,8 +23,13 @@ object Honor {
      * reset the lock screen, AOD and wallpaper. Only system apps may apply a theme directly, so this
      * deep link is the closest an ordinary app gets (remoteType 1006 = downloads, resType 91 = Icons).
      */
-    fun themesIconsIntent(context: Context): Intent? {
-        val deepLink = Intent(Intent.ACTION_VIEW, Uri.parse("hnt://www.honor.com/theme?remoteType=1006&resType=91&from=glaze"))
+    fun themesIconsIntent(context: Context): Intent? = themesIntent(context, 91)
+
+    /** Downloads → Themes, where a whole theme (icons plus Settings, control panel, wallpaper) is applied or customised. */
+    fun themesTabIntent(context: Context): Intent? = themesIntent(context, 1)
+
+    private fun themesIntent(context: Context, resType: Int): Intent? {
+        val deepLink = Intent(Intent.ACTION_VIEW, Uri.parse("hnt://www.honor.com/theme?remoteType=1006&resType=$resType&from=glaze"))
             .setPackage(THEMES_PKG)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (deepLink.resolveActivity(context.packageManager) != null) return deepLink

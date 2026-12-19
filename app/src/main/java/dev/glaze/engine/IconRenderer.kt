@@ -167,6 +167,41 @@ class IconRenderer(private val apps: Apps, private val glyphs: Glyphs, private v
         return out
     }
 
+    // ---- Settings homepage icons (120 px canvas, like Honor's) ----------------------------------
+
+    /** Flat glyph, 60 px box, in one colour. */
+    fun settingsGlyph(glyph: Bitmap, color: Int): Bitmap {
+        val out = Bitmap.createBitmap(SETTINGS, SETTINGS, Bitmap.Config.ARGB_8888)
+        drawGlyph(out, glyph, color, SETTINGS_GLYPH)
+        return out
+    }
+
+    /** A small version of the theme's tile with the glyph on it, so Settings matches the home screen. */
+    fun settingsTile(spec: ThemeSpec, glyph: Bitmap): Bitmap {
+        val scale = 4
+        val big = Bitmap.createBitmap(SETTINGS * scale, SETTINGS * scale, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            if (spec.gradient) shader = LinearGradient(0f, 0f, 0f, big.height.toFloat(), blend(spec.tileColor, Color.WHITE, 0.09f), blend(spec.tileColor, Color.BLACK, 0.10f), Shader.TileMode.CLAMP)
+            else color = spec.tileColor
+        }
+        Canvas(big).drawPath(shapePath(spec.shape, big.width.toFloat(), 4f * scale), paint)
+        val out = Bitmap.createScaledBitmap(big, SETTINGS, SETTINGS, true).copy(Bitmap.Config.ARGB_8888, true)
+        drawGlyph(out, glyph, spec.glyphColor(), SETTINGS_TILE_GLYPH)
+        return out
+    }
+
+    /** Fit the glyph's content into a square box (longest side = box) and centre it. */
+    private fun drawGlyph(out: Bitmap, glyph: Bitmap, color: Int, boxPx: Float) {
+        val box = Glyphs.alphaBounds(glyph) ?: return
+        val k = boxPx / maxOf(box.width(), box.height())
+        val dw = (box.width() * k).roundToInt().coerceAtLeast(1)
+        val dh = (box.height() * k).roundToInt().coerceAtLeast(1)
+        val left = (out.width - dw) / 2
+        val top = (out.height - dh) / 2
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN) }
+        Canvas(out).drawBitmap(glyph, box, Rect(left, top, left + dw, top + dh), paint)
+    }
+
     // ---- live clock ---------------------------------------------------------------------------
 
     /**
@@ -258,9 +293,28 @@ class IconRenderer(private val apps: Apps, private val glyphs: Glyphs, private v
         return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
     }
 
+    /** A wallpaper as the theme carries it: JPEG, no larger than 2400 px on the long side. */
+    fun wallpaperJpg(src: Bitmap): ByteArray {
+        val k = minOf(1f, 2400f / maxOf(src.width, src.height))
+        val b = if (k < 1f) Bitmap.createScaledBitmap(src, (src.width * k).roundToInt(), (src.height * k).roundToInt(), true) else src
+        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+    }
+
+    /** Centre-cropped 720×1560 card of an image, for the lock-screen preview. */
+    fun coverJpg(src: Bitmap, width: Int = 720, height: Int = 1560): ByteArray {
+        val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val k = maxOf(width.toFloat() / src.width, height.toFloat() / src.height)
+        val dw = (src.width * k).roundToInt(); val dh = (src.height * k).roundToInt()
+        Canvas(b).drawBitmap(src, null, Rect((width - dw) / 2, (height - dh) / 2, (width + dw) / 2, (height + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+    }
+
     companion object {
         const val SIZE = 192
         const val TILE_INSET = 8f   // 176 px tile on the 192 px canvas, like Honor's
+        const val SETTINGS = 120            // Honor's Settings homepage icon canvas
+        const val SETTINGS_GLYPH = 60f      // flat glyph box on it (Dark Winds' geometry)
+        const val SETTINGS_TILE_GLYPH = 54f // glyph box when drawn on a small tile
 
         fun blend(a: Int, b: Int, t: Float): Int = Color.argb(
             255,

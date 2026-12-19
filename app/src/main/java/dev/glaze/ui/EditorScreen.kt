@@ -2,6 +2,10 @@ package dev.glaze.ui
 
 import android.graphics.Color as AColor
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,12 +79,15 @@ import dev.glaze.engine.IconPacks
 import dev.glaze.engine.LocalEngine
 import dev.glaze.model.GlyphTone
 import dev.glaze.model.IconSource
+import dev.glaze.model.PanelStyle
+import dev.glaze.model.SettingsStyle
 import dev.glaze.model.ThemeSpec
 import dev.glaze.model.TileShape
 import dev.glaze.ui.theme.CircleButton
 import dev.glaze.ui.theme.Hairline
 import dev.glaze.ui.theme.P
 import dev.glaze.ui.theme.PrimaryButton
+import dev.glaze.ui.theme.SecondaryButton
 import dev.glaze.ui.theme.Shapes
 import dev.glaze.ui.theme.T
 import dev.glaze.ui.theme.barMaterial
@@ -145,12 +152,12 @@ fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: (
         if (list.isEmpty()) return
         build = BuildState.Running(0, list.size)
         scope.launch {
-            runCatching { engine.writer.build(spec, list, Honor.themesDir, wallpaper?.asAndroidBitmap()) { d, t -> build = BuildState.Running(d, t) } }
+            runCatching { engine.writer.build(spec, list, Honor.themesDir, engine.store.dir(id), wallpaper?.asAndroidBitmap()) { d, t -> build = BuildState.Running(d, t) } }
                 .onSuccess { b ->
                     // A renamed theme gets a new file name; don't leave the old export behind.
                     spec.builtFile?.takeIf { it != b.file.name }?.let { File(Honor.themesDir, it).delete() }
                     engine.store[id]?.let { engine.store.save(it.copy(builtAt = System.currentTimeMillis(), builtFile = b.file.name)) }
-                    build = BuildState.Done(b.file, b.iconCount)
+                    build = BuildState.Done(b.file, b.iconCount, b.settingsIcons)
                 }
                 .onFailure { e -> build = BuildState.Failed(e.message ?: e.javaClass.simpleName) }
         }
@@ -165,7 +172,13 @@ fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: (
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            full { Stage(spec, apps, wallpaper) }
+            full {
+                val own = engine.wallpaperFile(id, spec.wallpaper)
+                val ownBitmap = rememberRendered("wp/${own?.path}/${own?.lastModified()}") {
+                    own?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 3 }) }
+                }
+                Stage(spec, apps, ownBitmap ?: wallpaper)
+            }
 
             full {
                 Group("Name") {
@@ -267,6 +280,37 @@ fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: (
                 }
             }
 
+            full { SettingsGroup(spec, ::update) }
+
+            full {
+                Group("Control panel") {
+                    GroupRow {
+                        Segmented(PanelStyle.entries.map { it.label }, spec.controlPanel.ordinal) { i -> update { it.copy(controlPanel = PanelStyle.entries[i]) } }
+                        AnimatedVisibility(spec.controlPanel == PanelStyle.ACCENT) {
+                            Column {
+                                Spacer(Modifier.height(12.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(ACCENTS.filter { it != 0xFFFFFFFF.toInt() } + listOf(0xFF0A7AFF.toInt(), 0xFF1C1C1E.toInt())) { c ->
+                                        Swatch(Color(c), spec.panelColor == c, { update { it.copy(panelColor = c) } })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Hairline()
+                    Text(
+                        when (spec.controlPanel) {
+                            PanelStyle.STOCK -> "Honor's colours: blue, green and yellow icons on the active quick-settings tiles."
+                            PanelStyle.MONO -> "Near-black icons on the white active tiles, and on the brightness and volume sliders."
+                            PanelStyle.ACCENT -> "One colour for the icons on active tiles and on the brightness and volume sliders."
+                        },
+                        style = T.Footnote, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
+
+            full { WallpaperGroup(spec, id, ::update) }
+
             full {
                 Group("Live icons") {
                     ToggleRow("Live clock", "The Clock icon keeps ticking, with hands in this theme's colours.", spec.liveClock) { v -> update { it.copy(liveClock = v) } }
@@ -329,7 +373,7 @@ fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: (
             onDismiss = { overrideFor = null },
         )
     }
-    build?.let { BuildSheet(it, spec.displayName) { if (it !is BuildState.Running) build = null } }
+    build?.let { BuildSheet(it, spec.displayName, spec.partNames()) { if (it !is BuildState.Running) build = null } }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -390,6 +434,105 @@ private fun TileGroup(spec: ThemeSpec, presets: List<Int>, update: ((ThemeSpec) 
         }
         Hairline()
         ToggleRow("Soft gradient", "A touch lighter at the top, the way Honor's own tiles are lit.", spec.gradient) { v -> update { it.copy(gradient = v) } }
+    }
+}
+
+@Composable
+private fun SettingsGroup(spec: ThemeSpec, update: ((ThemeSpec) -> ThemeSpec) -> Unit) {
+    val engine = LocalEngine.current
+    val p = P
+    Group("Settings icons") {
+        GroupRow {
+            Segmented(SettingsStyle.entries.map { it.label }, spec.settingsIcons.ordinal) { i -> update { it.copy(settingsIcons = SettingsStyle.entries[i]) } }
+            AnimatedVisibility(spec.settingsIcons != SettingsStyle.STOCK) {
+                Column {
+                    Spacer(Modifier.height(14.dp))
+                    val names = remember { engine.settings.previewNames() }
+                    var found by remember { mutableStateOf(true) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        names.forEach { (pkg, name) ->
+                            val bmp = rememberRendered("settings/${spec.renderKey()}/${spec.settingsIcons}/${p.dark}/$pkg/$name") {
+                                engine.settings.glyph(pkg, name)?.let { engine.settings.icon(spec, it, dark = p.dark) }
+                            }
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(p.surface2), contentAlignment = Alignment.Center) {
+                                if (bmp != null) Image(bmp, null, Modifier.size(40.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Hairline()
+        Text(
+            when (spec.settingsIcons) {
+                SettingsStyle.STOCK -> "Honor's coloured tiles on the Settings homepage stay as they are."
+                SettingsStyle.GLYPHS -> "Honor's own Settings glyphs, redrawn flat: dark in light mode, white in dark mode. Covers the tiles other apps add to the page too."
+                SettingsStyle.TILES -> "Honor's own Settings glyphs on small tiles in this theme's colours, matching the home screen."
+            },
+            style = T.Footnote, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun WallpaperGroup(spec: ThemeSpec, id: String, update: ((ThemeSpec) -> ThemeSpec) -> Unit) {
+    val engine = LocalEngine.current
+    val scope = rememberCoroutineScope()
+    val p = P
+    var target by remember { mutableStateOf("home") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val name = if (target == "home") "wallpaper_home.jpg" else "wallpaper_lock.jpg"
+            runCatching { engine.importWallpaper(id, uri, name) }.onSuccess { f ->
+                update { if (target == "home") it.copy(wallpaper = f) else it.copy(lockWallpaper = f) }
+            }
+        }
+    }
+    fun pick(which: String) {
+        target = which
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    @Composable
+    fun WallpaperRow(label: String, file: String?, onPick: () -> Unit, onRemove: () -> Unit) {
+        val f = engine.wallpaperFile(id, file)
+        val thumb = rememberRendered("thumb/${f?.path}/${f?.lastModified()}") {
+            f?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 8 }) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp, 56.dp).clip(RoundedCornerShape(10.dp)).background(p.surface2)) {
+                if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, style = T.Body)
+                Text(if (f != null) "Set" else "Not set", style = T.Footnote, color = p.text2)
+            }
+            if (f != null) {
+                SecondaryButton("Remove", onClick = onRemove, small = true)
+                Spacer(Modifier.width(8.dp))
+            }
+            SecondaryButton(if (f != null) "Change" else "Choose", onClick = onPick, small = true)
+        }
+    }
+    Group("Wallpaper") {
+        WallpaperRow("Home screen", spec.wallpaper, { pick("home") }) { update { it.copy(wallpaper = null) } }
+        AnimatedVisibility(spec.wallpaper != null) {
+            Column {
+                Hairline()
+                ToggleRow("Same on the lock screen", null, spec.sameLock) { v -> update { it.copy(sameLock = v) } }
+                AnimatedVisibility(!spec.sameLock) {
+                    Column {
+                        Hairline()
+                        WallpaperRow("Lock screen", spec.lockWallpaper, { pick("lock") }) { update { it.copy(lockWallpaper = null) } }
+                    }
+                }
+            }
+        }
+        Hairline()
+        Text(
+            "Carried inside the theme and set when the whole theme is applied. Applying only the icons leaves the wallpaper alone.",
+            style = T.Footnote, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
     }
 }
 

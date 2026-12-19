@@ -188,7 +188,8 @@ private fun ThemeRow(spec: ThemeSpec, previewApps: List<AppEntry>, onClick: () -
                 System.currentTimeMillis() - built < 60_000 -> "Exported just now"
                 else -> "Exported ${DateUtils.getRelativeTimeSpanString(built, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)}"
             }
-            Text(if (spec.source == IconSource.PACK) "${spec.shape.label} · $source · $status" else "${spec.shape.label} · $status", style = T.Footnote, color = p.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val what = if (spec.hasExtraParts()) spec.partNames().joinToString(" · ") else if (spec.source == IconSource.PACK) "${spec.shape.label} · $source" else spec.shape.label
+            Text("$what · $status", style = T.Footnote, color = p.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = p.text3)
     }

@@ -11,6 +11,12 @@ enum class GlyphTone(val label: String) { AUTO("Auto"), LIGHT("Light"), DARK("Da
 
 enum class IconSource(val label: String) { GLYPHS("Glaze glyphs"), PACK("Icon pack") }
 
+/** Settings homepage icons: left alone, redrawn as flat glyphs, or as small tiles like the home screen. */
+enum class SettingsStyle(val label: String) { STOCK("Stock"), GLYPHS("Glyphs"), TILES("Tiles") }
+
+/** Quick-settings (control panel) accents: Honor's colours, near-black on the white active tiles, or one colour. */
+enum class PanelStyle(val label: String) { STOCK("Stock"), MONO("Monochrome"), ACCENT("Colour") }
+
 /**
  * A per-app choice. kind: si (Simple Icons slug), arc (Arcticons name), mono (app's monochrome layer),
  * monogram (letters, value may be custom text), original (the app's own icon shrunk onto the tile),
@@ -41,6 +47,13 @@ data class ThemeSpec(
     val fillGaps: Boolean = true,
     val overrides: Map<String, Override> = emptyMap(),
     val liveClock: Boolean = true,
+    val settingsIcons: SettingsStyle = SettingsStyle.STOCK,
+    val controlPanel: PanelStyle = PanelStyle.STOCK,
+    val panelColor: Int = VERMILION,
+    /** File names inside the theme's own folder (see ThemeStore.dir); null = not set. */
+    val wallpaper: String? = null,
+    val lockWallpaper: String? = null,
+    val sameLock: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis(),
     val builtAt: Long? = null,
     val builtFile: String? = null,
@@ -65,11 +78,26 @@ data class ThemeSpec(
 
     fun iconKey(pkg: String) = "${renderKey()}|$pkg|${overrides[pkg] ?: ""}"
 
+    /** Anything beyond icons: those parts only apply from the Themes tab (whole theme or Customise). */
+    fun hasExtraParts() = settingsIcons != SettingsStyle.STOCK || controlPanel != PanelStyle.STOCK || wallpaper != null
+
+    fun partNames(): List<String> = buildList {
+        add("Icons")
+        if (settingsIcons != SettingsStyle.STOCK) add("Settings")
+        if (controlPanel != PanelStyle.STOCK) add("Control panel")
+        if (wallpaper != null) add("Wallpaper")
+    }
+
+    /** Quick-settings icon colour on the white active tiles. */
+    fun panelIconColor(): Int = if (controlPanel == PanelStyle.ACCENT) panelColor else 0xE6000000.toInt()
+
     fun toJson(): String = JSONObject().apply {
         put("id", id); put("name", name); put("shape", shape.name); put("tileColor", tileColor)
         put("gradient", gradient); put("glyphTone", glyphTone.name); put("accentColor", accentColor)
         put("glyphSize", glyphSize); put("source", source.name); put("iconPack", iconPack ?: JSONObject.NULL)
         put("fillGaps", fillGaps); put("liveClock", liveClock); put("updatedAt", updatedAt)
+        put("settingsIcons", settingsIcons.name); put("controlPanel", controlPanel.name); put("panelColor", panelColor)
+        put("wallpaper", wallpaper ?: JSONObject.NULL); put("lockWallpaper", lockWallpaper ?: JSONObject.NULL); put("sameLock", sameLock)
         put("builtAt", builtAt ?: JSONObject.NULL); put("builtFile", builtFile ?: JSONObject.NULL)
         put("overrides", JSONObject().also { o -> overrides.forEach { (k, v) -> o.put(k, v.toString()) } })
     }.toString(2)
@@ -100,6 +128,12 @@ data class ThemeSpec(
                 fillGaps = j.optBoolean("fillGaps", true),
                 overrides = ov.keys().asSequence().associateWith { Override.parse(ov.getString(it)) },
                 liveClock = j.optBoolean("liveClock", true),
+                settingsIcons = runCatching { SettingsStyle.valueOf(j.optString("settingsIcons")) }.getOrDefault(SettingsStyle.STOCK),
+                controlPanel = runCatching { PanelStyle.valueOf(j.optString("controlPanel")) }.getOrDefault(PanelStyle.STOCK),
+                panelColor = j.optInt("panelColor", VERMILION),
+                wallpaper = if (j.isNull("wallpaper")) null else j.optString("wallpaper").ifEmpty { null },
+                lockWallpaper = if (j.isNull("lockWallpaper")) null else j.optString("lockWallpaper").ifEmpty { null },
+                sameLock = j.optBoolean("sameLock", true),
                 updatedAt = j.optLong("updatedAt", System.currentTimeMillis()),
                 builtAt = if (j.isNull("builtAt")) null else j.optLong("builtAt"),
                 builtFile = if (j.isNull("builtFile")) null else j.optString("builtFile"),

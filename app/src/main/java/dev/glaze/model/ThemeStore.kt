@@ -27,7 +27,11 @@ class ThemeStore(context: Context) {
     fun delete(id: String) {
         themes.removeAll { it.id == id }
         File(dir, "$id.json").delete()
+        dir(id).deleteRecursively()
     }
+
+    /** The theme's own folder, for files that belong to it (wallpapers). */
+    fun dir(id: String): File = File(dir, id).also { it.mkdirs() }
 
     fun newName(): String {
         val used = themes.map { it.name }.toSet()
