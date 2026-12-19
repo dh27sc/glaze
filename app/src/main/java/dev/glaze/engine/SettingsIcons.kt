@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.util.DisplayMetrics
+import com.caverock.androidsvg.RenderOptions
+import com.caverock.androidsvg.SVG
 import dev.glaze.R
 import dev.glaze.model.SettingsStyle
 import dev.glaze.model.ThemeSpec
@@ -17,9 +19,14 @@ import java.util.zip.ZipOutputStream
 
 /**
  * The Settings homepage icons. Honor draws each as a coloured gradient tile with a white glyph on top
- * (a layer-list whose glyph layer is `ic_item_*`). Glaze reads those glyphs straight from the installed
- * apps' resources and redraws them in the theme's style, into a part per app: Settings itself, plus the
- * apps that add their own tiles to the page (System Manager, Assistant, wallpaper editor, control centre…).
+ * (a layer-list whose glyph layer is `ic_item_*`). The glyphs come, in order, from:
+ *  1. assets/settings/overrides/<name>.svg: Material Symbols outlines for the few icons that look better
+ *     redrawn (Bluetooth, Scene mode, Parental controls, Home screen & style, Honor Connect, Help)
+ *  2. assets/settings/<name>.svg and assets/settings/<pkg>/<name>.svg: Honor's own glyphs, pulled off a
+ *     phone with tools/extract_settings.py (the same set the Dark Winds Mono build used)
+ *  3. the installed app's resources on this phone, as a fallback
+ * and are redrawn in the theme's style into a part per app: Settings itself, plus the apps that add
+ * their own tiles to the page (System Manager, Assistant, wallpaper editor, control centre…).
  *
  * Honor's theme engine reads dark-mode overrides from a top-level night/ tree, so every icon is written
  * light and dark, into both the standard and the night folders.
@@ -50,15 +57,26 @@ class SettingsIcons(private val context: Context, private val renderer: IconRend
     fun glyph(pkg: String, name: String): Bitmap? {
         val key = "$pkg/$name"
         if (glyphCache.containsKey(key)) return glyphCache[key]
-        val bmp = runCatching {
-            val res = context.packageManager.getResourcesForApplication(pkg)
-            table[pkg]?.get(name)?.let { g -> drawable(res, pkg, g)?.let { Glyphs.white(Glyphs.render(it)) } }
-                ?.takeIf { hasInk(it) }
-                ?: drawable(res, pkg, name)?.let { extractWhite(Glyphs.render(it)) }
-        }.getOrNull()
+        val bmp = svgAsset("settings/overrides/$name.svg")
+            ?: svgAsset("settings/$pkg/$name.svg")
+            ?: svgAsset("settings/$name.svg")
+            ?: runCatching {
+                val res = context.packageManager.getResourcesForApplication(pkg)
+                table[pkg]?.get(name)?.let { g -> drawable(res, pkg, g)?.let { Glyphs.white(Glyphs.render(it)) } }
+                    ?.takeIf { hasInk(it) }
+                    ?: drawable(res, pkg, name)?.let { extractWhite(Glyphs.render(it)) }
+            }.getOrNull()
         glyphCache[key] = bmp
         return bmp
     }
+
+    /** A bundled glyph rendered white on a transparent 512 px canvas, or null when the asset isn't there. */
+    private fun svgAsset(path: String): Bitmap? = runCatching {
+        val svg = SVG.getFromAsset(context.assets, path)
+        val b = Bitmap.createBitmap(Glyphs.RENDER, Glyphs.RENDER, Bitmap.Config.ARGB_8888)
+        svg.renderToCanvas(Canvas(b), RenderOptions().viewPort(0f, 0f, Glyphs.RENDER.toFloat(), Glyphs.RENDER.toFloat()))
+        Glyphs.white(b).takeIf { hasInk(it) }
+    }.getOrNull()
 
     private fun drawable(res: Resources, pkg: String, name: String) =
         res.getIdentifier(name, "drawable", pkg).takeIf { it != 0 }?.let { runCatching { res.getDrawableForDensity(it, DisplayMetrics.DENSITY_XXXHIGH, null) }.getOrNull() }

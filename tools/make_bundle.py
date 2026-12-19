@@ -65,18 +65,54 @@ def arcticons():
     return len(have), len(index)
 
 
+# Settings homepage icons that look better as Material Symbols outlines (weight 300, close to the
+# 4-5 px line of Honor's own glyphs) than as Honor's solid glyph. Same list the Dark Winds build used.
+SETTINGS_OVERRIDES = {
+    "ic_hw_bluetooth_settings": "bluetooth",     # Bluetooth
+    "ic_bluetooth_settings": "bluetooth",
+    "ic_settings_modes": "routine",              # Scene mode
+    "guard_family_filled": "shield_person",      # Parental controls
+    "wallpaper_settings": "imagesearch_roller",  # Home screen & style (wallpaper editor's tile)
+    "ic_homepage_super_device": "devices",       # Honor Connect (control centre's tile)
+    "help_and_feedback_icon": "help",            # Help & feedback
+}
+MS = ROOT / "vendor" / "svg-300" / "rounded"
+
+
+def settings_overrides():
+    out = ASSETS / "settings" / "overrides"
+    out.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for name, symbol in SETTINGS_OVERRIDES.items():
+        src = MS / f"{symbol}.svg"
+        if src.exists():
+            svg = re.sub(r"<svg\b", '<svg fill="#ffffff"', src.read_text(), count=1)
+            (out / f"{name}.svg").write_text(svg)
+            n += 1
+    return n
+
+
 def main():
+    settings = ASSETS / "settings"
+    keep = None
+    if settings.exists():   # extracted from the phone by tools/extract_settings.py; not regenerated here
+        keep = {p.relative_to(settings): p.read_bytes() for p in settings.rglob("*") if p.is_file() and "overrides" not in p.parts}
     if ASSETS.exists():
         shutil.rmtree(ASSETS)
     ASSETS.mkdir(parents=True)
+    if keep:
+        for rel, data in keep.items():
+            (settings / rel).parent.mkdir(parents=True, exist_ok=True)
+            (settings / rel).write_bytes(data)
     si = simple_icons()
     arc = arcticons()
+    ms = settings_overrides()
     (ASSETS / "CREDITS.txt").write_text(
         "Simple Icons (CC0 1.0) - https://simpleicons.org\n"
         "Arcticons by the Arcticons Team (CC BY-SA 4.0) - https://github.com/Arcticons-Team/Arcticons\n"
         "  Modified: stroke width increased.\n"
-        "")
-    print(f"Simple Icons: {si[0]} svgs, {si[1]} names   Arcticons: {arc[0]} svgs, {arc[1]} mappings")
+        "Material Symbols (Apache 2.0) - https://fonts.google.com/icons\n")
+    print(f"Simple Icons: {si[0]} svgs, {si[1]} names   Arcticons: {arc[0]} svgs, {arc[1]} mappings   Settings overrides: {ms}")
 
 
 if __name__ == "__main__":

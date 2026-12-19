@@ -16,6 +16,9 @@ Built and tested on a Magic V5 (MagicOS 11). Kotlin, Jetpack Compose, minSdk 33.
 | Glyph | Auto-contrast, light, dark or an accent colour; glyph size in pixels |
 | Icons from | Glaze glyphs (brand logo → app's monochrome layer → Arcticons → monogram) or an installed icon pack, with the gaps filled by Glaze glyphs |
 | Per app | Tap any app: every candidate rendered on your tile, search 3,000+ brand logos, type a monogram, or shrink the original icon onto the tile |
+| Settings page | Honor's own homepage glyphs redrawn flat (dark/white) or on small tiles in the theme's colours, for Settings and the apps that add tiles to that page |
+| Control panel | Quick-settings active-tile and slider icon colour: monochrome or one colour |
+| Wallpaper | Home and lock images picked from your photos, carried inside the theme |
 | Live clock | Dial and hands drawn in the theme's colours (`dynamic_icons/`); calendar tile and date colour |
 | Export | Builds the `.hnt` (icons, fallback mask and background, preview cards on your wallpaper, launcher colours) and opens Themes on the Icons tab |
 
@@ -25,11 +28,15 @@ previous export; renaming a theme renames the file.
 ## Build
 
 ```sh
-tools/fetch_glyphs.sh        # Simple Icons via npm, Arcticons via a sparse git clone -> vendor/
-python3 tools/make_bundle.py # vendor/ -> app/src/main/assets (SVGs + lookup tables; not committed)
+tools/fetch_glyphs.sh           # Simple Icons via npm, Arcticons via a sparse git clone, Material Symbols -> vendor/
+python3 tools/extract_settings.py   # phone connected over adb: Honor's Settings glyphs -> app/src/main/assets/settings
+python3 tools/make_bundle.py    # vendor/ -> app/src/main/assets (SVGs + lookup tables; not committed)
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+`extract_settings.py` needs `pip install androguard loguru`. Without it the Settings-icons feature falls back
+to reading glyphs from the installed apps at export time, which is less reliable.
 
 Needs the Android SDK (`local.properties` with `sdk.dir`), JDK 17, Node (for `npm pack`) and git. The APK is
 about 42 MB, nearly all of it the glyph libraries.
@@ -48,6 +55,8 @@ Glaze draws every icon as a glyph on a tile. The glyphs come from these open lib
 | [Simple Icons](https://simpleicons.org) | Brand logos, matched to the app's name (3,000+; also what the logo search in the per-app sheet lists) | [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md) |
 | [Arcticons](https://github.com/Arcticons-Team/Arcticons) by the Arcticons Team | Line icons matched by package name, for apps without a brand logo | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); Glaze thickens the strokes so they sit with filled glyphs, which is a modification under that licence |
 | The app's own monochrome icon layer | Android 13+ themed-icon layer, read straight from the app's resources | Belongs to the app's publisher |
+| [Material Symbols](https://fonts.google.com/icons) (outlined, weight 300) | A handful of Settings-page icons redrawn to match Honor's line weight | [Apache 2.0](https://github.com/google/material-design-icons/blob/master/LICENSE) |
+| Honor's Settings glyphs | The Settings homepage icons, pulled off your own phone by `tools/extract_settings.py`; never committed | Honor's |
 
 Order of preference for an app with no override: brand logo, the app's monochrome layer, Arcticons, then a
 two-letter monogram. Brand logos belong to their owners; Simple Icons' CC0 covers the drawings, not the

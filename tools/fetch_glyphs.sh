@@ -13,3 +13,8 @@ rm -rf arcticons
 git clone -q --depth 1 --filter=blob:none --sparse https://github.com/Arcticons-Team/Arcticons.git arcticons
 git -C arcticons sparse-checkout set --no-cone '/icons/white/*' '/app/src/main/res/xml/appfilter.xml'
 echo "vendor/ ready; now run tools/make_bundle.py"
+
+# Material Symbols, outlined, weight 300 (Apache 2.0): a few Settings icons are redrawn from these
+rm -rf svg-300 && mkdir svg-300
+tgz=$(npm pack @material-symbols/svg-300 --silent | tail -1)
+tar xzf "$tgz" -C svg-300 --strip-components=1 && rm "$tgz"
