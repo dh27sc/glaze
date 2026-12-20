@@ -38,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,7 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun LibraryScreen(haze: HazeState, onOpen: (String) -> Unit) {
+fun LibraryScreen(haze: HazeState, onOpen: (String) -> Unit, selectedId: String? = null) {
     val engine = LocalEngine.current
     val context = LocalContext.current
     val p = P
@@ -90,7 +92,7 @@ fun LibraryScreen(haze: HazeState, onOpen: (String) -> Unit) {
     Box(Modifier.fillMaxSize().background(p.bg)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f),
+            modifier = Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f).widthIn(max = Adaptive.MaxContentWidth).align(Alignment.TopCenter),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = insets.calculateTopPadding() + barHeight, bottom = insets.calculateBottomPadding() + 40.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
@@ -128,7 +130,7 @@ fun LibraryScreen(haze: HazeState, onOpen: (String) -> Unit) {
             } else item {
                 Group("Themes") {
                     themes.forEachIndexed { i, spec ->
-                        ThemeRow(spec, previewApps) { onOpen(spec.id) }
+                        ThemeRow(spec, previewApps, selected = spec.id == selectedId) { onOpen(spec.id) }
                         if (i < themes.lastIndex) Hairline(inset = 88.dp)
                     }
                 }
@@ -161,10 +163,11 @@ fun LibraryScreen(haze: HazeState, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun ThemeRow(spec: ThemeSpec, previewApps: List<AppEntry>, onClick: () -> Unit) {
+private fun ThemeRow(spec: ThemeSpec, previewApps: List<AppEntry>, selected: Boolean, onClick: () -> Unit) {
     val p = P
     Row(
         Modifier.fillMaxWidth()
+            .background(if (selected) p.surface2 else Color.Transparent)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = ripple(color = p.text), onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

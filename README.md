@@ -62,6 +62,15 @@ Order of preference for an app with no override: brand logo, the app's monochrom
 two-letter monogram. Brand logos belong to their owners; Simple Icons' CC0 covers the drawings, not the
 trademarks.
 
+## Foldables and tablets
+
+Layout follows the window, not the device. Under 600 dp wide (a phone, or a folded Magic V) it is one
+screen at a time. Wider than that, the library sits in a left pane and the theme being edited on the right;
+when the window has a vertical hinge the divider is placed on it (androidx.window's FoldingFeature), so on a
+book-style foldable the two panes land on the two halves. Inside an editor pane wider than 560 dp the
+preview stays on the left while the controls scroll on the right, and the app grid takes as many columns as
+fit. Fold and unfold re-measure in place; nothing is lost.
+
 ## Design
 
 Flat and quiet, in the idiom of Apple's grouped lists, Linear and ChatGPT: a plain white or near-black page

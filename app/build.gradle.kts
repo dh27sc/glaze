@@ -39,6 +39,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Fold posture and hinge position, so two-pane layouts split on the fold
+    implementation("androidx.window:window:1.5.1")
     // Backdrop blur for the glass surfaces (Apache 2.0)
     implementation("dev.chrisbanes.haze:haze:1.6.10")
     // Renders the bundled SVG glyphs (Apache 2.0)

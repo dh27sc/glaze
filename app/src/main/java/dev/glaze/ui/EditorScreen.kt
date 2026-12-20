@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -109,7 +114,7 @@ private val ACCENTS = listOf(
 private fun LazyGridScope.full(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
 @Composable
-fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: () -> Unit) {
+fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: () -> Unit, showBack: Boolean = true) {
     val engine = LocalEngine.current
     val context = LocalContext.current
     val p = P
@@ -138,7 +143,7 @@ fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: (
     val gridState = rememberLazyGridState()
     val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 8 } }
     val barHeight = 52.dp
-    BackHandler(onBack = onBack)
+    if (showBack) BackHandler(onBack = onBack)
 
     val filtered = remember(apps, query) {
         if (query.isBlank()) apps else apps.filter { it.label.contains(query, true) || it.pkg.contains(query, true) }
@@ -163,22 +168,32 @@ fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: (
         }
     }
 
-    Box(Modifier.fillMaxSize().background(p.bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+        val split = maxWidth >= Adaptive.SplitEditor
+        val stageWidth = (maxWidth * 0.42f).coerceAtMost(440.dp)
+        val own = engine.wallpaperFile(id, spec.wallpaper)
+        val ownBitmap = rememberRendered("wp/${own?.path}/${own?.lastModified()}") {
+            own?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 3 }) }
+        }
+        if (split) {
+            // Preview column, stays put while the controls scroll
+            Column(
+                Modifier.align(Alignment.TopStart).width(stageWidth).fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 4.dp, top = insets.calculateTopPadding() + barHeight + 8.dp, bottom = insets.calculateBottomPadding() + 24.dp),
+            ) { Stage(spec, apps, ownBitmap ?: wallpaper) }
+        }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Adaptive(minSize = 82.dp),
             state = gridState,
-            modifier = Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f),
+            modifier = Modifier.fillMaxSize().hazeSource(haze, zIndex = 1f)
+                .padding(start = if (split) stageWidth else 0.dp)
+                .widthIn(max = Adaptive.MaxContentWidth),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = insets.calculateTopPadding() + barHeight + 8.dp, bottom = insets.calculateBottomPadding() + 32.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            full {
-                val own = engine.wallpaperFile(id, spec.wallpaper)
-                val ownBitmap = rememberRendered("wp/${own?.path}/${own?.lastModified()}") {
-                    own?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 3 }) }
-                }
-                Stage(spec, apps, ownBitmap ?: wallpaper)
-            }
+            if (!split) full { Stage(spec, apps, ownBitmap ?: wallpaper) }
 
             full {
                 Group("Name") {
@@ -354,7 +369,7 @@ fun EditorScreen(id: String, haze: HazeState, wallpaper: ImageBitmap?, onBack: (
                 .padding(top = insets.calculateTopPadding()).height(barHeight).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, filled = false)
+            if (showBack) CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, filled = false) else Spacer(Modifier.width(36.dp))
             Text(
                 spec.displayName, style = T.Headline, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
